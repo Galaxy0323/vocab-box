@@ -1,0 +1,77 @@
+/* ================= 全站公共样式 ================= */
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  color: #fff;
+}
+
+/* 除首页/启动页外，内容页统一使用背景图 */
+body.page-bg {
+  background-image: url(/static/images/background.jpg);
+  background-size: cover;
+  background-position: center;
+  background-attachment: fixed;
+}
+
+/* 返回按钮 */
+.back-btn {
+  align-self: flex-start;
+  display: inline-block;
+  background: rgba(255, 255, 255, 0.15);
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  color: #fff;
+  padding: 0.7em 1.8em;
+  border-radius: 12px;
+  cursor: pointer;
+  font-size: 1.05em;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  transition: background-color 0.15s, transform 0.15s;
+  text-decoration: none;
+  backdrop-filter: blur(4px);
+}
+
+.back-btn:hover {
+  background-color: rgba(255, 255, 255, 0.25);
+}
+
+/* 内容卡片 */
+.card {
+  width: min(60vw, 1100px);
+  margin: 0 auto;
+  background: rgba(30, 30, 35, 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 20px;
+  padding: 2em 2.5em;
+  backdrop-filter: blur(8px);
+}
+
+/* 空状态与错误提示 */
+.empty {
+  text-align: center;
+  padding: 4em 2em;
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 1.05em;
+}
+
+.empty a {
+  color: #bdc4c9e9;
+  text-decoration: none;
+}
+
+.err {
+  text-align: center;
+  padding: 2em 1em;
+  color: #ef9a9a;
+}

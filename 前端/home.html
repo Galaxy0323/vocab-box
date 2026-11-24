@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="zh">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Word Notes</title>
+  <link rel="stylesheet" href="/static/css/common.css">
+  <link rel="stylesheet" href="/static/css/home.css">
+</head>
+
+<body>
+  <div class="background">
+    <div class="panel">
+      <div class="search-row">
+        <!-- 英文输入框 -->
+        <div class="search-box" id="searchBoxEn">
+          <div class="search-label">English</div>
+          <input type="text" class="research" id="inputEn" placeholder="enter word" autocomplete="off">
+          <svg class="search-icon" id="searchBtnEn" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" role="button" aria-label="模糊查词">
+            <circle cx="10.5" cy="10.5" r="6.5"></circle>
+            <line x1="15.4" y1="15.4" x2="21" y2="21"></line>
+          </svg>
+          <div class="suggestions" id="suggestionsEn"></div>
+        </div>
+
+        <!-- 中文输入框 -->
+        <div class="search-box" id="searchBoxCh">
+          <div class="search-label">中文</div>
+          <input type="text" class="research" id="inputCh" placeholder="输入中文释义或大意..." autocomplete="off">
+          <svg class="search-icon" id="searchBtnCh" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" role="button" aria-label="AI 查词">
+            <circle cx="10.5" cy="10.5" r="6.5"></circle>
+            <line x1="15.4" y1="15.4" x2="21" y2="21"></line>
+          </svg>
+          <div class="suggestions" id="suggestionsCh"></div>
+        </div>
+      </div>
+
+      <div class="function">
+        <div class="item" id="wordNoteBtn">
+          <section id="wordNote"></section>
+          <span>Vocabulary Book</span>
+        </div>
+        <div class="item" id="textWashBtn">
+          <section id="textWash"></section>
+          <span>Text Wash</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/js/common.js"></script>
+  <script src="/static/js/home.js"></script>
+</body>
+
+</html>

@@ -1,0 +1,101 @@
+/* ================= 单词详情页 ================= */
+
+.background {
+  min-height: 100%;
+  padding: 4vh 5vw;
+  display: flex;
+  flex-direction: column;
+  gap: 2vh;
+}
+
+.card {
+  width: min(60vw, 1100px);
+  padding: 3.5em 4em;
+  border-radius: 24px;
+  background: rgba(30, 30, 35, 0.8);
+  backdrop-filter: blur(10px);
+}
+
+/* 头部：单词 + 音标 + 保存按钮 */
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 2em;
+  padding-bottom: 1.5em;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.word-title {
+  font-size: clamp(2.5em, 6vw, 4.5em);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #fff;
+}
+
+.phonetic {
+  font-size: clamp(1.2em, 2.5vw, 1.8em);
+  color: rgba(255, 255, 255, 0.65);
+  margin-top: 0.3em;
+  font-family: "Lucida Sans", "Segoe UI", sans-serif;
+}
+
+/* 保存按钮 */
+.save-btn {
+  background: rgba(134, 139, 134, 0.25);
+  border: 2px solid rgba(78, 78, 78, 0.6);
+  color: #bcbebc;
+  padding: 1em 2.2em;
+  border-radius: 14px;
+  cursor: pointer;
+  font-size: 1.05em;
+  font-weight: 600;
+  transition: all 0.2s;
+  white-space: nowrap;
+}
+
+.save-btn:hover:not(:disabled) {
+  background: rgba(206, 209, 206, 0.35);
+  transform: translateY(-1px);
+}
+
+.save-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.save-btn.saved {
+  background: rgba(175, 180, 176, 0.4);
+  color: #fff;
+  cursor: default;
+}
+
+/* 释义区域 */
+.meanings {
+  margin-top: 2em;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5em;
+}
+
+.meaning-block h3 {
+  font-size: 0.9em;
+  color: rgba(255, 255, 255, 0.5);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  margin-bottom: 0.5em;
+}
+
+.meaning-block .content {
+  font-size: clamp(1em, 1.6vw, 1.2em);
+  color: rgba(255, 255, 255, 0.9);
+  line-height: 1.8;
+}
+
+/* 加载/错误状态 */
+.status {
+  text-align: center;
+  padding: 4em;
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 1.1em;
+}

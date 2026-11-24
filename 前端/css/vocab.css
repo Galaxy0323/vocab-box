@@ -1,0 +1,196 @@
+/* ================= 单词本页 ================= */
+
+/* 覆盖公共卡片：加宽容器，字体以 2vw 为基准放大 */
+.card {
+  width: min(70vw, 1200px);
+  font-size: clamp(20px, 2.2vw, 36px);
+}
+
+.wrap {
+  min-height: 100%;
+  padding: 4vh 5vw;
+  display: flex;
+  flex-direction: column;
+  gap: 2vh;
+}
+
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.title {
+  font-size: clamp(1.5em, 3vw, 2.2em);
+  font-weight: 700;
+  color: #fff;
+}
+
+.count {
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 0.9em;
+  margin-top: 0.2em;
+  font-weight: 400;
+}
+
+/* 批量工具栏 */
+.toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5em;
+  padding: 0 0 1em;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  margin-bottom: 0.5em;
+}
+
+.sel-info {
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 0.9em;
+}
+
+.sel-info b {
+  color: #fff;
+}
+
+.batch-btn {
+  padding: 0.5em 1.4em;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: 600;
+  border: 1px solid rgba(244, 67, 54, 0.5);
+  background: rgba(244, 67, 54, 0.15);
+  color: #ef9a9a;
+  font-size: 0.9em;
+  transition: all 0.15s;
+}
+
+.batch-btn:hover:not(:disabled) {
+  background: rgba(244, 67, 54, 0.3);
+}
+
+.batch-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* 列表 */
+.word-list {
+  list-style: none;
+}
+
+.word-item {
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+  padding: 0.8em 0.5em;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+  transition: background 0.15s;
+  user-select: none;
+}
+
+.word-item:hover {
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 8px;
+}
+
+.word-item:last-child {
+  border-bottom: none;
+}
+
+.w-check {
+  width: 1.1em;
+  height: 1.1em;
+  cursor: pointer;
+  accent-color: #81c784;
+}
+
+.w-word {
+  font-size: 1.15em;
+  font-weight: 600;
+  min-width: 120px;
+}
+
+.w-ph {
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 0.9em;
+}
+
+.w-del {
+  margin-left: auto;
+  background: none;
+  border: 1px solid rgba(244, 67, 54, 0.4);
+  color: #ef9a9a;
+  padding: 0.3em 0.8em;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.8em;
+  transition: all 0.15s;
+}
+
+.w-del:hover {
+  background: rgba(244, 67, 54, 0.2);
+}
+
+.select-all {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  font-size: 0.9em;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+/* 右侧操作区：已选计数、批量删除、退出按钮同一排 */
+.sel-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+}
+
+.exit-btn {
+  padding: 0.5em 1.2em;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: 600;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 0.9em;
+  transition: all 0.15s;
+}
+
+.exit-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+/* 默认隐藏删除相关控件，长按/右键才显示 */
+.toolbar,
+.w-check,
+.w-del {
+  display: none;
+}
+
+.card.select-mode .toolbar {
+  display: flex;
+}
+
+.card.select-mode .w-check {
+  display: block;
+}
+
+.card.select-mode .w-del {
+  display: block;
+}
+
+.card.select-mode .word-item {
+  cursor: default;
+}
+
+.tip {
+  color: rgba(255, 255, 255, 0.35);
+  font-size: 0.8em;
+  margin-top: 1em;
+  text-align: center;
+}

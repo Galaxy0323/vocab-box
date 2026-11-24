@@ -1,0 +1,93 @@
+/* ================= 启动页 ================= */
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  /* 初始深色遮底，图片加载完成前不露白 */
+  background-color: #101014;
+}
+
+.splash {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* 纯色兜底：图片加载失败时也是完整深色页，不再重复叠背景图 */
+  background-color: #101014;
+  /* 离场：淡出 + 缩小，由 JS 加 .leave 触发 */
+  transition: opacity 0.6s ease, transform 0.6s ease;
+  transform-origin: center;
+}
+
+.splash.leave {
+  opacity: 0;
+  transform: scale(0.92);
+}
+
+.splash img {
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  object-fit: cover;
+  /* 图片未加载完成前保持隐藏，避免半张图露出 */
+  opacity: 0;
+  transition: opacity 0.8s ease;
+}
+
+.splash img.loaded {
+  opacity: 1;
+}
+
+/* 加载指示：本体为中间圆点，::before / ::after 为左右圆点 */
+.dots {
+  position: fixed;
+  bottom: 12vh;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+  animation: dotPulse 1.2s ease-in-out 0.2s infinite;
+}
+
+.dots::before,
+.dots::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+}
+
+.dots::before {
+  left: -22px;
+  animation: dotPulse 1.2s ease-in-out 0s infinite;
+}
+
+.dots::after {
+  left: 22px;
+  animation: dotPulse 1.2s ease-in-out 0.4s infinite;
+}
+
+@keyframes dotPulse {
+
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.8);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}

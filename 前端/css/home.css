@@ -1,0 +1,245 @@
+/* ================= 首页 ================= */
+
+.background {
+  min-height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6vh 5vw;
+  background-image: url(/static/images/background.jpg);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+/* 搜索框和下方两个入口共用宽度 */
+.panel {
+  width: min(84vw, 1300px);
+  display: flex;
+  flex-direction: column;
+  gap: 2.6vh;
+}
+
+/* 两个搜索框并排 */
+.search-row {
+  display: flex;
+  gap: 2vw;
+}
+
+.search-row .search-box {
+  flex: 1;
+}
+
+.search-label {
+  font-size: 0.75em;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.45);
+  margin-bottom: 0.5em;
+}
+
+/* ---------- 搜索框 ---------- */
+
+.search-box {
+  position: relative;
+  font-size: clamp(20px, 2.3vw, 40px);
+}
+
+.research {
+  width: 100%;
+  padding: 2.5vh 2.6em 2.5vh 1.2em;
+  font-size: 1em;
+  color: rgb(255, 249, 249);
+  background-color: #ffffff37;
+  border: 1px solid #cec4c4d6;
+  border-radius: 999px;
+  box-shadow: 10px 10px 10px rgba(106, 104, 104, 0.633);
+  outline: none;
+}
+
+.research::placeholder {
+  font-style: italic;
+  font-weight: 800;
+  color: rgb(201, 201, 201);
+}
+
+.research:focus {
+  background-color: rgba(94, 93, 93, 0.8);
+  border-color: #2b2b2b;
+  box-shadow: none;
+}
+
+.research:focus::placeholder {
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.search-icon {
+  position: absolute;
+  right: 1.1em;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 1em;
+  height: 1em;
+  color: rgba(255, 255, 255, 0.7);
+  cursor: pointer;
+  pointer-events: auto;
+  transition: color 0.15s, transform 0.15s;
+}
+
+.search-icon:hover {
+  color: #fff;
+  transform: translateY(-50%) scale(1.12);
+}
+
+/* ---------- 搜索联想下拉 ---------- */
+
+.suggestions {
+  position: absolute;
+  top: calc(100% + 0.4em);
+  left: 0;
+  right: 0;
+  background: rgba(30, 30, 35, 0.95);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 12px;
+  max-height: 60vh;
+  overflow-y: auto;
+  z-index: 100;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  display: none;
+}
+
+.suggestions.active {
+  display: block;
+}
+
+.suggestion-item {
+  padding: 0.7em 1.2em;
+  cursor: pointer;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  transition: background-color 0.15s;
+}
+
+.suggestion-item:last-child {
+  border-bottom: none;
+}
+
+.suggestion-item:hover {
+  background-color: rgba(255, 255, 255, 0.1);
+}
+
+.suggestion-item .s-word {
+  color: #fff;
+  font-weight: 600;
+  font-size: 0.95em;
+}
+
+.suggestion-item .s-phonetic {
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 0.75em;
+  margin-left: 0.5em;
+}
+
+.suggestion-item .s-translation {
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 0.8em;
+  display: block;
+  margin-top: 0.2em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.suggestion-empty {
+  padding: 1em 1.2em;
+  color: rgba(255, 255, 255, 0.4);
+  font-size: 0.85em;
+  text-align: center;
+}
+
+/* AI 建议标题 */
+.ai-header {
+  padding: 0.6em 1.2em 0.3em;
+  color: rgba(144, 202, 249, 0.9);
+  font-size: 0.85em;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ai-header b {
+  color: #fff;
+}
+
+.ai-badge {
+  font-size: 0.7em;
+  margin-left: 0.5em;
+}
+
+.ai-badge.ok {
+  color: #81c784;
+}
+
+.ai-badge.miss {
+  color: #ffb74d;
+}
+
+.ai-reason {
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 0.78em;
+  margin-top: 0.25em;
+}
+
+/* ---------- 两个入口 ---------- */
+
+.function {
+  display: flex;
+  justify-content: flex-start;
+  gap: 2.6vh;
+}
+
+.item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.9vh;
+  padding: 1.1vh 1.4vh 1.3vh;
+  border-radius: 16px;
+  background-color: rgba(48, 48, 54, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  cursor: pointer;
+  transition: background-color 0.3s, transform 0.3s;
+}
+
+.item:hover {
+  background-color: rgba(70, 70, 78, 0.65);
+  transform: translateY(-2px);
+}
+
+.item section {
+  width: 10vh;
+  height: 10vh;
+  background-repeat: no-repeat;
+  transition: transform 0.3s;
+}
+
+.item span {
+  font-size: clamp(10px, 0.85vw, 14px);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.82);
+  white-space: nowrap;
+}
+
+/* 图标统一为「白色图案 + 透明底」 */
+#wordNote {
+  background-image: url(/static/images/vocab-icon.jpg);
+  background-size: 154%;
+  background-position: 57.4% 58.8%;
+  filter: invert(1) contrast(2);
+  mix-blend-mode: screen;
+}
+
+#textWash {
+  background-image: url(/static/images/wash-icon.jpg);
+  background-size: 260%;
+  background-position: 50.3% 63%;
+  mix-blend-mode: screen;
+}

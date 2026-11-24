@@ -1,0 +1,208 @@
+"""接口层测试：FastAPI + httpx AsyncClient
+
+测试策略：
+- 用 aiosqlite 内存库替代 MySQL，通过 dependency_overrides 覆盖 get_database
+- ASGITransport 不触发 lifespan，因此不会执行 warm_up_cache 访问真实数据库
+- 每个用例独立全新数据库 + 清空全局缓存，互不污染
+"""
+import pytest
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import event
+from sqlalchemy.ext.asyncio import async_sessionmaker, AsyncSession, create_async_engine
+
+import main
+from main import app, get_database, Base, DictBase, Dict
+
+
+def _soundex(s):
+    """Python 实现的 soundex，注册给 SQLite（其无内置 soundex 函数），
+    使 fuzzy 正常路径在测试库中可执行。规则与 MySQL SOUNDEX 对齐。"""
+    if not s:
+        return ""
+    s = s.upper()
+    codes = {
+        "B": "1", "F": "1", "P": "1", "V": "1",
+        "C": "2", "G": "2", "J": "2", "K": "2", "Q": "2", "S": "2", "X": "2", "Z": "2",
+        "D": "3", "T": "3", "L": "4", "M": "5", "N": "5", "R": "6",
+    }
+    first, prev = s[0], codes.get(s[0], "")
+    digits = []
+    for ch in s[1:]:
+        d = codes.get(ch, "")
+        if d and d != prev:
+            digits.append(d)
+        if ch not in "HW":  # H/W 不阻断相邻同码合并
+            prev = d
+    return (first + "".join(digits) + "000")[:4]
+
+
+@pytest.fixture
+async def client(monkeypatch):
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+
+    @event.listens_for(engine.sync_engine, "connect")
+    def _register_soundex(dbapi_conn, _):
+        dbapi_conn.create_function("soundex", 1, _soundex)
+
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+        await conn.run_sync(DictBase.metadata.create_all)
+    Session = async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
+
+    async def override_get_database():
+        async with Session() as session:
+            try:
+                yield session
+                await session.commit()
+            except Exception:
+                await session.rollback()
+                raise
+
+    app.dependency_overrides[get_database] = override_get_database
+    main.DICT_CACHE.clear()
+    main._words_cache = None
+    # 显式隔离 LLM 全局状态，不依赖"没人初始化过"的隐式假设；monkeypatch 自动还原
+    monkeypatch.setattr(main, "llm_client", None)
+
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+            c.session_factory = Session  # 供用例直接造数
+            yield c
+    finally:
+        app.dependency_overrides.clear()
+        await engine.dispose()
+
+
+async def seed_dict(client, word="apple", frq=100.0):
+    """直接往 dict 测试表插一条数据"""
+    async with client.session_factory() as s:
+        s.add(Dict(word=word, phonetic="ˈæpl",
+                   translation="n. 苹果", definition="a fruit", frq=frq))
+        await s.commit()
+
+
+# ==================== 单词本 ====================
+
+async def test_create_word(client):
+    r = await client.post("/api/words", json={"word": "apple"})
+    assert r.status_code == 201
+    assert r.json()["word"] == "apple"
+    assert r.json()["id"] > 0
+
+
+async def test_create_word_empty_rejected(client):
+    r = await client.post("/api/words", json={"word": "   "})
+    assert r.status_code == 422
+
+
+async def test_create_word_duplicate_conflict(client):
+    await client.post("/api/words", json={"word": "apple"})
+    r = await client.post("/api/words", json={"word": "apple"})
+    assert r.status_code == 409
+
+
+async def test_list_words_reflects_writes(client):
+    """写操作后列表缓存必须失效，读到最新数据"""
+    assert (await client.get("/api/words")).json() == []
+
+    await client.post("/api/words", json={"word": "apple"})
+    words = (await client.get("/api/words")).json()
+    assert [w["word"] for w in words] == ["apple"]
+
+
+async def test_check_word_saved(client):
+    r = (await client.get("/api/words/check", params={"word": "apple"})).json()
+    assert r["saved"] is False and r["id"] is None
+
+    created = (await client.post("/api/words", json={"word": "apple"})).json()
+    r = (await client.get("/api/words/check", params={"word": "apple"})).json()
+    assert r["saved"] is True and r["id"] == created["id"]
+
+
+async def test_delete_word(client):
+    created = (await client.post("/api/words", json={"word": "apple"})).json()
+
+    r = await client.delete(f"/api/words/{created['id']}")
+    assert r.status_code == 200 and r.json()["deleted"] == 1
+
+    r = await client.delete(f"/api/words/{created['id']}")
+    assert r.status_code == 404
+
+
+async def test_batch_delete_words(client):
+    ids = [
+        (await client.post("/api/words", json={"word": w})).json()["id"]
+        for w in ("a", "b", "c")
+    ]
+    r = await client.request("DELETE", "/api/words", json={"ids": ids[:2]})
+    assert r.json()["deleted"] == 2
+
+    remaining = (await client.get("/api/words")).json()
+    assert [w["word"] for w in remaining] == ["c"]
+
+
+# ==================== 词典查询 ====================
+
+async def test_dictionary_exact_hit(client):
+    await seed_dict(client)
+    r = await client.get("/api/dictionary/exact", params={"word": "apple"})
+    data = r.json()
+    assert len(data) == 1
+    assert data[0]["word"] == "apple"
+
+
+async def test_dictionary_exact_miss_returns_empty(client):
+    r = await client.get("/api/dictionary/exact", params={"word": "nosuchword"})
+    assert r.json() == []
+
+
+async def test_dictionary_fuzzy_short_query_returns_empty(client):
+    """短输入直接返回空，不触发 soundex 计算"""
+    r = await client.get("/api/dictionary/fuzzy", params={"q": "ab"})
+    assert r.json() == []
+
+
+async def test_dictionary_fuzzy_corrects_misspelling(client):
+    """fuzzy 正常路径：soundex 候选 + difflib 排序，'apol' 应纠错出 'apple'"""
+    await seed_dict(client, word="apple")
+    r = await client.get("/api/dictionary/fuzzy", params={"q": "apol"})
+    assert r.status_code == 200
+    assert "apple" in [d["word"] for d in r.json()]
+
+
+async def test_dictionary_en_prefix(client):
+    """英文前缀查词：缓存为空时回表，命中 frq>0 的词"""
+    await seed_dict(client, word="apple")
+    r = await client.get("/api/dictionary/en", params={"q": "app"})
+    assert r.status_code == 200
+    assert "apple" in [d["word"] for d in r.json()]
+
+
+async def test_dictionary_zh_contains(client):
+    """中文查词：translation 包含匹配"""
+    await seed_dict(client, word="apple")  # translation="n. 苹果"
+    r = await client.get("/api/dictionary/zh", params={"q": "苹果"})
+    assert r.status_code == 200
+    assert "apple" in [d["word"] for d in r.json()]
+
+
+async def test_ai_count_out_of_range_rejected(client):
+    """count 有 Field 范围约束，越界由参数校验层直接 422"""
+    r = await client.post("/api/dictionary/ai", json={"query": "苹果", "count": 0})
+    assert r.status_code == 422
+
+
+async def test_dictionary_ai_unavailable_without_key(client):
+    """测试环境不跑 lifespan，llm_client 为 None，应明确返回 501"""
+    r = await client.post("/api/dictionary/ai", json={"query": "苹果", "count": 3})
+    assert r.status_code == 501
+
+
+# ==================== 工具 ====================
+
+async def test_clean_text_extracts_unique_words(client):
+    r = await client.post("/api/tools/clean-text",
+                          json={"text": "Apple, banana! APPLE it's well-known 123"})
+    data = r.json()
+    assert data["words"] == ["apple", "banana", "it's", "well-known"]
+    assert data["total"] == 4

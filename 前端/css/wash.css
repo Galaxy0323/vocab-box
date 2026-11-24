@@ -1,0 +1,128 @@
+/* ================= 文本清洗页 ================= */
+
+/* 覆盖公共卡片：加宽容器，字体以 2vw 为基准放大 */
+.card {
+  width: min(70vw, 1200px);
+  font-size: clamp(20px, 2.2vw, 36px);
+}
+
+.wrap {
+  min-height: 100%;
+  padding: 4vh 5vw;
+  display: flex;
+  flex-direction: column;
+  gap: 2vh;
+}
+
+.title {
+  font-size: clamp(1.5em, 3vw, 2.2em);
+  font-weight: 700;
+}
+
+.hint {
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 0.9em;
+  margin: 0.3em 0 1.2em;
+}
+
+textarea {
+  width: 100%;
+  min-height: 25vh;
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 12px;
+  color: #fff;
+  padding: 1em;
+  font-size: 1em;
+  font-family: inherit;
+  resize: vertical;
+  outline: none;
+}
+
+textarea:focus {
+  border-color: rgba(255, 255, 255, 0.4);
+}
+
+.actions {
+  display: flex;
+  gap: 1em;
+  margin-top: 1em;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.btn {
+  padding: 0.7em 1.8em;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  cursor: pointer;
+  font-size: 0.95em;
+  font-weight: 600;
+  transition: all 0.15s;
+}
+
+.btn-primary {
+  background: rgba(33, 150, 243, 0.3);
+  color: #90caf9;
+  border-color: rgba(33, 150, 243, 0.6);
+}
+
+.btn-primary:hover {
+  background: rgba(33, 150, 243, 0.45);
+}
+
+.btn-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-secondary {
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.btn-secondary:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.result {
+  margin-top: 1.5em;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  padding-top: 1.5em;
+}
+
+.result h3 {
+  font-size: 0.95em;
+  color: rgba(255, 255, 255, 0.6);
+  margin-bottom: 0.8em;
+}
+
+.result h3 b {
+  color: #90caf9;
+}
+
+.word-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5em;
+}
+
+.word-tag {
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 999px;
+  padding: 0.3em 1em;
+  font-size: 0.92em;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.word-tag:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.word-count {
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 0.85em;
+  margin-left: 0.5em;
+}

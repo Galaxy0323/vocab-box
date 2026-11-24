@@ -1,0 +1,23 @@
+# ===== Web 框架与运行服务器 =====
+fastapi==0.142.2
+uvicorn==0.54.0
+
+# ===== 数据库：ORM + 异步驱动 =====
+sqlalchemy==2.1.1
+aiomysql==0.3.2
+greenlet==3.5.6          # SQLAlchemy 异步模式必需的底层依赖
+
+# ===== 数据校验（FastAPI 依赖 Pydantic）=====
+pydantic==2.13.5
+
+# ===== 敏感配置：从 .env 读取（数据库密码等）=====
+python-dotenv==1.2.4
+
+# ===== Swagger 文档 CDN 修复（patch_docs 用）=====
+fastapi-cdn-host==0.10.0
+
+# ===== 迁移脚本用的同步驱动（import_dict.py 用 PyMySQL）=====
+PyMySQL==1.2.3
+
+# ===== AI 智能查词（DeepSeek 兼容 OpenAI SDK）=====
+openai==3.54.0

@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="zh">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>文本清洗 - Word Notes</title>
+  <link rel="stylesheet" href="/static/css/common.css">
+  <link rel="stylesheet" href="/static/css/wash.css">
+</head>
+
+<body class="page-bg">
+  <div class="wrap">
+    <a href="/home" class="back-btn">← 返回首页</a>
+    <div class="card">
+      <div class="title">文本清洗</div>
+      <div class="hint">粘贴一段英文文本，自动提取去重后的单词列表</div>
+
+      <textarea id="input" placeholder="Paste your English text here..."></textarea>
+      <div class="actions">
+        <button class="btn btn-primary" id="washBtn">开始清洗</button>
+        <button class="btn btn-secondary" id="clearBtn">清空</button>
+      </div>
+
+      <div class="result" id="result" style="display:none"></div>
+    </div>
+  </div>
+
+  <script src="/static/js/common.js"></script>
+  <script src="/static/js/wash.js"></script>
+</body>
+
+</html>
