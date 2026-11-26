@@ -87,7 +87,7 @@ DEEPSEEK_MODEL=deepseek-chat
 | 键 | 必填 | 说明 | 来源 |
 | --- | --- | --- | --- |
 | `DATABASE_URL` | 是 | MySQL 异步连接串，无默认值，缺失时应用启动即失败 | `main.py:23-24` |
-| `DEEPSEEK_API_KEY` | 否 | 未配置时 AI 查词接口返回 501，前端回退本地词库 | `main.py:177`，`main.py:523` |
+| `DEEPSEEK_API_KEY` | 否 | 未配置时 AI 查词接口返回 501，前端回退本地词库 | `main.py:177`，`main.py:526` |
 | `DEEPSEEK_BASE_URL` | 否 | 默认 `https://api.deepseek.com` | `main.py:178` |
 | `DEEPSEEK_MODEL` | 否 | 默认 `deepseek-chat` | `main.py:179` |
 
@@ -120,9 +120,9 @@ venv\Scripts\python.exe -m uvicorn main:app --host 0.0.0.0 --port 8000
 
 ## 词库与缓存
 
-启动时按 `frq > 0` 升序取前 30000 条，以 `word.lower()` 为键载入内存 `DICT_CACHE`，上限由 `DICT_CACHE_LIMIT` 控制（`main.py:94`，`main.py:140-157`）。英文前缀与中文查词先扫内存，结果不足 10 条才回表补齐，合并后统一排序并截断到 10 条（`main.py:405-472`）。内存命中与数据库补齐共用 `sort_dict_rows` 这套四级排序键，无空格优先、词频、词长、字母序，避免拼接后顺序跳动（`main.py:115`）。
+启动时按 `frq > 0` 升序取前 30000 条，以 `word.lower()` 为键载入内存 `DICT_CACHE`，上限由 `DICT_CACHE_LIMIT` 控制（`main.py:94`，`main.py:140-157`）。英文前缀与中文查词先扫内存，结果不足 10 条才回表补齐，合并后统一排序并截断到 10 条（`main.py:408-475`）。内存命中与数据库补齐共用 `sort_dict_rows` 这套四级排序键，无空格优先、词频、词长、字母序，避免拼接后顺序跳动（`main.py:115`）。
 
-单词本列表使用进程内全局缓存。写操作在事务提交之后才让缓存失效，并引入 `_words_cache_version` 版本号：读请求查库前记录版本，回填缓存前校验版本未变，版本变化则放弃回填，以此消除并发读把旧快照写回缓存的窗口（`main.py:99-102`，`main.py:133-137`，`main.py:345-358`）。
+单词本列表使用进程内全局缓存。写操作在事务提交之后才让缓存失效，并引入 `_words_cache_version` 版本号：读请求查库前记录版本，回填缓存前校验版本未变，版本变化则放弃回填，以此消除并发读把旧快照写回缓存的窗口（`main.py:99-102`，`main.py:133-137`，`main.py:345-361`）。
 
 ## 测试
 
@@ -138,19 +138,19 @@ SQLite 没有内置 `soundex`，测试库注册了一份与 MySQL 规则对齐�
 
 | 方法 | 路径 | 用途 | 来源 |
 | --- | --- | --- | --- |
-| GET | `/`、`/home`、`/vocab`、`/wash` | 页面路由 | `main.py:282-300` |
+| GET | `/`、`/home`、`/vocab`、`/wash` | 页面路由 | `main.py:282-303` |
 | GET | `/favicon.ico` | 空响应，避免 404 噪声 | `main.py:306` |
 | POST | `/api/words` | 新增收藏，201 / 422 / 409 | `main.py:324` |
 | GET | `/api/words` | 收藏列表，缓存优先 | `main.py:345` |
-| GET | `/api/words/check` | 检查是否已收藏 | `main.py:361` |
-| DELETE | `/api/words/{word_id}` | 删除单个 | `main.py:378` |
-| DELETE | `/api/words` | 批量删除，body 传 ids | `main.py:391` |
-| GET | `/api/dictionary/en` | 英文前缀查词 | `main.py:405` |
-| GET | `/api/dictionary/zh` | 中文释义查词 | `main.py:437` |
-| GET | `/api/dictionary/exact` | 精确查词 | `main.py:475` |
-| GET | `/api/dictionary/fuzzy` | 拼写纠错 | `main.py:490` |
-| POST | `/api/dictionary/ai` | AI 智能查词，200 / 501 / 502 | `main.py:515` |
-| POST | `/api/tools/clean-text` | 文本提取去重 | `main.py:613` |
+| GET | `/api/words/check` | 检查是否已收藏 | `main.py:364` |
+| DELETE | `/api/words/{word_id}` | 删除单个 | `main.py:381` |
+| DELETE | `/api/words` | 批量删除，body 传 ids | `main.py:394` |
+| GET | `/api/dictionary/en` | 英文前缀查词 | `main.py:408` |
+| GET | `/api/dictionary/zh` | 中文释义查词 | `main.py:440` |
+| GET | `/api/dictionary/exact` | 精确查词 | `main.py:478` |
+| GET | `/api/dictionary/fuzzy` | 拼写纠错 | `main.py:493` |
+| POST | `/api/dictionary/ai` | AI 智能查词，200 / 501 / 502 | `main.py:518` |
+| POST | `/api/tools/clean-text` | 文本提取去重 | `main.py:620` |
 
 合计 11 个业务接口，另有 4 个页面路由、1 个 favicon 探测与 1 个 `/static` 挂载（`main.py:279`）。
 
@@ -209,8 +209,8 @@ SQLite 没有内置 `soundex`，测试库注册了一份与 MySQL 规则对齐�
 | `definition` 为空 | 3,225,488，约 94.8% | 同上 |
 | 源词库体积 | 811.9 MiB | 文件属性 |
 | 预热缓存上限 | 30,000 条 | `main.py:94` |
-| 联想结果上限 | 10 条，不足 10 条才回表补齐 | `main.py:414-434` |
-| soundex 候选与返回 | 取 200 条候选，相似度排序后取前 10 | `main.py:503-512` |
+| 联想结果上限 | 10 条，不足 10 条才回表补齐 | `main.py:417-437` |
+| soundex 候选与返回 | 取 200 条候选，相似度排序后取前 10 | `main.py:502-515` |
 | 业务接口 | 11 个，另 4 页面路由、1 favicon、1 静态挂载 | `main.py` 路由定义 |
 | 前端文件 | 5 个 HTML、6 个 JS、6 个 CSS、4 张图片 | `前端/` |
 | 接口测试用例 | 20 个全部通过，约 6.6 秒 | `pytest -q` |
@@ -245,9 +245,9 @@ SQLite 没有内置 `soundex`，测试库注册了一份与 MySQL 规则对齐�
 | 无数据库迁移工具 | 启动靠 `create_all` 建表，且只建 `Base.metadata` 的 `word` 表，`dict` 表必须先跑迁移脚本（`main.py:172`） |
 | 无用户鉴权 | 定位为单用户工具，未做账号体系 |
 | CORS 仅放行一个来源 | `http://127.0.0.1:5500`，页面实际由 8000 同源托管，该配置对主路径不生效（`main.py:263`） |
-| 中文查词索引代价 | `translation.contains` 生成前置通配 `LIKE '%q%'`，索引失效，数据量大时走全表扫描（`main.py:453`） |
-| 纠错在 Python 层同步计算 | soundex 候选的 `SequenceMatcher` 相似度排序占用事件循环（`main.py:510`） |
-| fuzzy 依赖 MySQL 方言 | 测试库需注册自定义 soundex 才能覆盖正常路径（`main.py:501`，`tests/test_api.py:17`） |
+| 中文查词索引代价 | `translation.contains` 生成前置通配 `LIKE '%q%'`，索引失效，数据量大时走全表扫描（`main.py:456`） |
+| 纠错在 Python 层同步计算 | soundex 候选的 `SequenceMatcher` 相似度排序占用事件循环（`main.py:511`） |
+| fuzzy 依赖 MySQL 方言 | 测试库需注册自定义 soundex 才能覆盖正常路径（`main.py:504`，`tests/test_api.py:17`） |
 | 词库数据不入库 | `data/` 被忽略，clone 后需自备 `stardict.db`，否则启动预热阶段查 `dict` 表失败 |
 | 脚本与依赖的平台约束 | `start.bat` 仅适用于 Windows 且依赖项目内 `venv` 路径；仅装 `requirements.txt` 无法运行测试与迁移脚本 |
 
