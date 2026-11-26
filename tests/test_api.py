@@ -61,6 +61,7 @@ async def client(monkeypatch):
     app.dependency_overrides[get_database] = override_get_database
     main.DICT_CACHE.clear()
     main._words_cache = None
+    main._words_cache_version = 0
     # 显式隔离 LLM 全局状态，不依赖"没人初始化过"的隐式假设；monkeypatch 自动还原
     monkeypatch.setattr(main, "llm_client", None)
 
@@ -206,3 +207,87 @@ async def test_clean_text_extracts_unique_words(client):
     data = r.json()
     assert data["words"] == ["apple", "banana", "it's", "well-known"]
     assert data["total"] == 4
+
+
+# ==================== 缓存顺序契约 ====================
+
+async def test_create_commit_precedes_invalidation(client, monkeypatch):
+    """写操作必须先提交再失效；teardown 的二次 commit 属于预期的幂等行为"""
+    events = []
+    orig_commit = AsyncSession.commit
+    orig_invalidate = main.invalidate_words_cache
+
+    async def spy_commit(self, *args, **kwargs):
+        events.append("commit")
+        return await orig_commit(self, *args, **kwargs)
+
+    def spy_invalidate():
+        events.append("invalidate")
+        return orig_invalidate()
+
+    monkeypatch.setattr(AsyncSession, "commit", spy_commit)
+    monkeypatch.setattr(main, "invalidate_words_cache", spy_invalidate)
+
+    r = await client.post("/api/words", json={"word": "apple"})
+    assert r.status_code == 201
+    assert events[:2] == ["commit", "invalidate"]
+    assert events.count("commit") == 2
+    assert main._words_cache is None
+
+
+async def test_list_words_skips_backfill_when_version_changed(client, monkeypatch):
+    """查库拿到旧快照后若发生写操作，旧值不得回填进缓存"""
+    await client.post("/api/words", json={"word": "apple"})
+    assert main._words_cache is None
+
+    fired = False
+    orig_execute = AsyncSession.execute
+
+    async def spy_execute(self, stmt, *args, **kwargs):
+        nonlocal fired
+        res = await orig_execute(self, stmt, *args, **kwargs)
+        if not fired:
+            fired = True
+            main.invalidate_words_cache()
+        return res
+
+    monkeypatch.setattr(AsyncSession, "execute", spy_execute)
+
+    r = await client.get("/api/words")
+    assert r.status_code == 200
+    assert [w["word"] for w in r.json()] == ["apple"]
+    assert main._words_cache is None
+
+
+async def test_words_cache_reflects_each_write(client):
+    """三类写操作后列表都立即反映最新数据，用集合避开秒级时间戳排序"""
+    assert (await client.get("/api/words")).json() == []
+
+    a = (await client.post("/api/words", json={"word": "a"})).json()
+    assert {w["word"] for w in (await client.get("/api/words")).json()} == {"a"}
+
+    b = (await client.post("/api/words", json={"word": "b"})).json()
+    assert {w["word"] for w in (await client.get("/api/words")).json()} == {"a", "b"}
+
+    await client.delete(f"/api/words/{b['id']}")
+    assert {w["word"] for w in (await client.get("/api/words")).json()} == {"a"}
+
+    await client.request("DELETE", "/api/words", json={"ids": [a["id"]]})
+    assert (await client.get("/api/words")).json() == []
+
+
+async def test_invalidate_bumps_version_per_write(client):
+    """每次成功写递增版本，409 冲突路径不递增"""
+    v0 = main._words_cache_version
+    await client.post("/api/words", json={"word": "apple"})
+    assert main._words_cache_version == v0 + 1
+
+    created = (await client.get("/api/words")).json()[0]
+    await client.delete(f"/api/words/{created['id']}")
+    assert main._words_cache_version == v0 + 2
+
+    await client.post("/api/words", json={"word": "apple"})
+    v1 = main._words_cache_version
+    r = await client.post("/api/words", json={"word": "apple"})
+    assert r.status_code == 409
+    assert main._words_cache_version == v1

@@ -13,7 +13,15 @@ DATABASE_URL = os.getenv("DATABASE_URL", "").replace("+aiomysql", "+pymysql")
 if not DATABASE_URL:
     raise SystemExit("未读取到 DATABASE_URL，请检查项目根目录下的 .env")
 
-src = sqlite3.connect("data/stardict.db")
+STARDICT_DB = "data/stardict.db"
+if not os.path.isfile(STARDICT_DB):
+    raise SystemExit(
+        "未找到词库文件 data/stardict.db。data/ 目录已被 .gitignore 忽略，"
+        "请自行准备含 stardict 表的词库并放到项目根目录的 data/ 下，"
+        "然后在项目根目录运行本脚本。"
+    )
+
+src = sqlite3.connect(STARDICT_DB)
 dst = create_engine(DATABASE_URL)
 
 while True:

@@ -33,7 +33,7 @@ class Base(DeclarativeBase):
 class Word(Base):
     __tablename__ = "word"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    word: Mapped[str] = mapped_column(String(50), unique=True)
+    word: Mapped[str] = mapped_column(String(64), unique=True)
     phonetic: Mapped[Optional[str]] = mapped_column(String(50))
 
 
@@ -96,8 +96,10 @@ DICT_CACHE_LIMIT = 30000
 # key = word.lower()，value = Dict ORM 对象
 DICT_CACHE: dict[str, "Dict"] = {}
 
-# 单词本列表缓存（写操作后置空失效）
+# 单词本列表缓存（写操作提交后置空失效）
+# 版本号用于防止并发读把提交前的旧快照回填进缓存
 _words_cache: Optional[list[WordOut]] = None
+_words_cache_version: int = 0
 
 
 def _frq_sort_value(row) -> float:
@@ -129,9 +131,10 @@ def sort_dict_rows(rows) -> list:
 
 
 def invalidate_words_cache() -> None:
-    """单词本发生写操作后，让列表缓存失效。"""
-    global _words_cache
+    """单词本写操作提交后，让列表缓存失效并递增版本。"""
+    global _words_cache, _words_cache_version
     _words_cache = None
+    _words_cache_version += 1
 
 
 async def warm_up_cache():
@@ -329,6 +332,8 @@ async def create_word(new_word: WordCreate, db: AsyncSession = Depends(get_datab
     try:
         await db.flush()
         await db.refresh(word)
+        # 提交必须早于缓存失效，否则并发读会把未提交的旧快照回填进缓存
+        await db.commit()
     except IntegrityError:
         await db.rollback()
         raise HTTPException(status_code=409, detail="该单词已收藏")
@@ -344,9 +349,16 @@ async def list_words(db: AsyncSession = Depends(get_database)):
     if _words_cache is not None:
         return _words_cache
 
-    res = await db.execute(select(Word).order_by(Word.create_time.desc()))
-    _words_cache = [WordOut.model_validate(row) for row in res.scalars().all()]
-    return _words_cache
+    # 记录查库开始时的版本，若期间发生写操作则放弃回填，避免旧快照长期驻留
+    version = _words_cache_version
+    # create_time 只精确到秒，同秒写入时用 id 倒序保证新词在前、顺序稳定
+    res = await db.execute(
+        select(Word).order_by(Word.create_time.desc(), Word.id.desc())
+    )
+    fresh = [WordOut.model_validate(row) for row in res.scalars().all()]
+    if version == _words_cache_version:
+        _words_cache = fresh
+    return fresh
 
 
 @app.get("/api/words/check")
@@ -374,6 +386,7 @@ async def delete_word(word_id: int, db: AsyncSession = Depends(get_database)):
         raise HTTPException(status_code=404, detail="单词表中无该单词")
 
     await db.delete(row)
+    await db.commit()
     invalidate_words_cache()
     return {"msg": f"已删除 {row.word}", "deleted": 1}
 
@@ -385,6 +398,7 @@ async def batch_delete_words(req: BatchDeleteRequest, db: AsyncSession = Depends
         return {"msg": "没有要删除的单词", "deleted": 0}
 
     result = await db.execute(delete(Word).where(Word.id.in_(req.ids)))
+    await db.commit()
     invalidate_words_cache()
     return {"msg": f"已删除 {result.rowcount} 个单词", "deleted": result.rowcount}
 
@@ -546,6 +560,10 @@ async def dictionary_ai(req: AILookUpRequest, db: AsyncSession = Depends(get_dat
             word_list = data
     except json.JSONDecodeError:
         pass
+
+    # words 字段可能是字符串等其他类型，非列表直接按空处理，避免切片报错
+    if not isinstance(word_list, list):
+        word_list = []
 
     if not word_list:
         matched = re.findall(r'"?word"?\s*[:=]\s*"([a-zA-Z][a-zA-Z-]*)"', raw_content)

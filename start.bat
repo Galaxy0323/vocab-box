@@ -1,5 +1,5 @@
 @echo off
-chcp 65001 >nul
+chcp 936 >nul
 cd /d "%~dp0"
 
 REM 关闭占用 8000 端口的旧进程，避免旧代码继续服务
