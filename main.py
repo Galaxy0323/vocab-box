@@ -14,8 +14,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import String, Text, Integer, Float, DateTime, func, select, delete
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import String, Text, Integer, Float, DateTime, func, select, delete, text
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from openai import AsyncOpenAI, AuthenticationError, RateLimitError, APIError, APITimeoutError
@@ -52,7 +52,8 @@ class Dict(DictBase):
 
 
 class WordCreate(BaseModel):
-    word: str
+    # 与 word.word VARCHAR(64) 对齐：超长插入在 MySQL 严格模式会抛 1406，提前用 422 拦截
+    word: str = Field(min_length=1, max_length=64)
 
 
 class WordOut(BaseModel):
@@ -96,6 +97,9 @@ DICT_CACHE_LIMIT = 30000
 # key = word.lower()，value = Dict ORM 对象
 DICT_CACHE: dict[str, "Dict"] = {}
 
+# dict 表是否可用：新克隆尚未导入词库时置为 False，启动不中断，词典接口降级返回空
+DICT_TABLE_READY = True
+
 # 单词本列表缓存（写操作提交后置空失效）
 # 版本号用于防止并发读把提交前的旧快照回填进缓存
 _words_cache: Optional[list[WordOut]] = None
@@ -110,6 +114,19 @@ def _frq_sort_value(row) -> float:
     except (TypeError, ValueError):
         return float("inf")
     return frq if frq > 0 else float("inf")
+
+
+def normalize_word(value: str) -> str:
+    """统一单词比较口径：去空白 + casefold，与 MySQL 大小写不敏感排序规则对齐。"""
+    return (value or "").strip().casefold()
+
+
+def dialect_name(db: AsyncSession) -> str:
+    """取当前会话的数据库方言，用于 MySQL 专属索引分支与 SQLite 测试分支。"""
+    try:
+        return db.get_bind().dialect.name
+    except Exception:
+        return ""
 
 
 def sort_dict_rows(rows) -> list:
@@ -138,22 +155,36 @@ def invalidate_words_cache() -> None:
 
 
 async def warm_up_cache():
-    """启动时只把词频最高的前 DICT_CACHE_LIMIT 条加载进内存。"""
-    global DICT_CACHE
-    async with AsyncSessionLocal() as sess:
-        stmt = (
-            select(Dict)
-            .where(Dict.frq.isnot(None))
-            .where(Dict.frq > 0)
-            .order_by(Dict.frq.asc())
-            .limit(DICT_CACHE_LIMIT)
+    """启动时只把词频最高的前 DICT_CACHE_LIMIT 条加载进内存。
+
+    frq 数值越小代表越高频；0 与 NULL 视为无效词频，不参与预热。
+    dict 表缺失（新克隆尚未导入词库）时不阻断启动，仅降级词典接口。
+    """
+    global DICT_CACHE, DICT_TABLE_READY
+    try:
+        async with AsyncSessionLocal() as sess:
+            stmt = (
+                select(Dict)
+                .where(Dict.frq.isnot(None))
+                .where(Dict.frq > 0)
+                .order_by(Dict.frq.asc())
+                .limit(DICT_CACHE_LIMIT)
+            )
+            rows = (await sess.execute(stmt)).scalars().all()
+    except SQLAlchemyError as exc:
+        DICT_CACHE.clear()
+        DICT_TABLE_READY = False
+        print(
+            "[WARN] dict 表不可用，词典查询将返回空结果；"
+            f"请先运行 python import_dict.py 导入词库。原因：{exc}"
         )
-        rows = (await sess.execute(stmt)).scalars().all()
+        return
 
     DICT_CACHE.clear()
     for row in rows:
         if row.word:
             DICT_CACHE[row.word.lower()] = row
+    DICT_TABLE_READY = True
     print(f"[cache] dict 表已加载 {len(DICT_CACHE)} 条高频记录（上限 {DICT_CACHE_LIMIT}）")
 
 
@@ -368,8 +399,9 @@ async def check_word_saved(word: str, db: AsyncSession = Depends(get_database)):
     if not word:
         return {"word": word, "saved": False, "id": None}
 
+    word_key = normalize_word(word)
     if _words_cache is not None:
-        hit = next((w for w in _words_cache if w.word == word), None)
+        hit = next((w for w in _words_cache if normalize_word(w.word) == word_key), None)
         return {"word": word, "saved": hit is not None, "id": hit.id if hit else None}
 
     row = (
@@ -411,6 +443,8 @@ async def dictionary_en(q: str, db: AsyncSession = Depends(get_database)):
     q = q.strip()
     if not q:
         return []
+    if not DICT_TABLE_READY:
+        return []
     q_lower = q.lower()
 
     # 1. 优先内存缓存
@@ -443,6 +477,8 @@ async def dictionary_zh(q: str, db: AsyncSession = Depends(get_database)):
     q = q.strip()
     if not q:
         return []
+    if not DICT_TABLE_READY:
+        return []
 
     # 1. 优先内存缓存
     mem_results = sort_dict_rows(cache_search_zh(q))[:10]
@@ -450,10 +486,19 @@ async def dictionary_zh(q: str, db: AsyncSession = Depends(get_database)):
         return mem_results
 
     # 2. 缓存不足，查表补齐
+    # MySQL 且查询词不少于 2 字时走 ngram 全文索引，避免 LIKE '%q%' 前缀通配全表扫描；
+    # 单字查询和 SQLite（测试库）仍回退到 contains，保证行为一致。
+    if dialect_name(db) == "mysql" and len(q) >= 2:
+        hit_condition = text(
+            "MATCH(dict.translation) AGAINST(:ft_query IN BOOLEAN MODE)"
+        ).bindparams(ft_query=q)
+    else:
+        hit_condition = Dict.translation.contains(q)
+
     seen_words = {row.word for row in mem_results if row.word}
     stmt = (
         select(Dict)
-        .where(Dict.translation.contains(q))
+        .where(hit_condition)
         .where(Dict.frq.isnot(None))
         .where(Dict.frq > 0)
         .order_by(Dict.frq.asc())
@@ -481,6 +526,8 @@ async def dictionary_exact(word: str, db: AsyncSession = Depends(get_database)):
     word = word.strip()
     if not word:
         return []
+    if not DICT_TABLE_READY:
+        return []
 
     cached = DICT_CACHE.get(word.lower())
     if cached is not None:
@@ -497,12 +544,25 @@ async def dictionary_fuzzy(q: str, db: AsyncSession = Depends(get_database)):
     # 短输入直接返回空，避免无意义的相似度计算
     if not q or len(q) < 3:
         return []
+    if not DICT_TABLE_READY:
+        return []
 
-    # 直接走发音匹配拿候选集，按词频降序，优先从高频词里纠错
+    # 发音匹配候选：frq 数值越小越高频；0 / NULL 视为无效词频，先排除再按词频升序取候选
+    # MySQL 走 ix_dict_soundex_frq 函数索引；SQLite 测试库没有该索引，用等价 soundex 比较
+    if dialect_name(db) == "mysql":
+        soundex_match = text(
+            "CAST(LEFT(SOUNDEX(dict.word), 4) AS CHAR(4)) = "
+            "CAST(LEFT(SOUNDEX(:sq), 4) AS CHAR(4))"
+        ).bindparams(sq=q)
+    else:
+        soundex_match = func.soundex(Dict.word) == func.soundex(q)
+
     res = await db.execute(
         select(Dict)
-        .where(func.soundex(Dict.word) == func.soundex(q))
-        .order_by(Dict.frq.is_(None), Dict.frq.asc())
+        .where(soundex_match)
+        .where(Dict.frq.isnot(None))
+        .where(Dict.frq > 0)
+        .order_by(Dict.frq.asc())
         .limit(200)
     )
     candidates = res.scalars().all()

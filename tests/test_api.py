@@ -60,6 +60,7 @@ async def client(monkeypatch):
 
     app.dependency_overrides[get_database] = override_get_database
     main.DICT_CACHE.clear()
+    main.DICT_TABLE_READY = True
     main._words_cache = None
     main._words_cache_version = 0
     # 显式隔离 LLM 全局状态，不依赖"没人初始化过"的隐式假设；monkeypatch 自动还原
@@ -120,6 +121,21 @@ async def test_check_word_saved(client):
     assert r["saved"] is True and r["id"] == created["id"]
 
 
+async def test_check_word_saved_case_insensitive(client):
+    """缓存分支也要与 MySQL 大小写不敏感规则一致：存 Apple 查 apple 应命中"""
+    created = (await client.post("/api/words", json={"word": "Apple"})).json()
+    await client.get("/api/words")  # 填充列表缓存，确保走缓存分支
+    for q in ("apple", "APPLE"):
+        r = (await client.get("/api/words/check", params={"word": q})).json()
+        assert r["saved"] is True and r["id"] == created["id"]
+
+
+async def test_create_word_rejects_too_long_word(client):
+    """超过 VARCHAR(64) 的单词应在 Pydantic 层返回 422，而不是等到 MySQL 抛 1406"""
+    r = await client.post("/api/words", json={"word": "a" * 65})
+    assert r.status_code == 422
+
+
 async def test_delete_word(client):
     created = (await client.post("/api/words", json={"word": "apple"})).json()
 
@@ -169,6 +185,45 @@ async def test_dictionary_fuzzy_corrects_misspelling(client):
     r = await client.get("/api/dictionary/fuzzy", params={"q": "apol"})
     assert r.status_code == 200
     assert "apple" in [d["word"] for d in r.json()]
+
+
+async def test_dictionary_fuzzy_ignores_zero_and_null_frequency(client):
+    """frq=0 / NULL 视为无效词频，不能当作高频候选参与纠错"""
+    await seed_dict(client, word="apple", frq=10.0)
+    await seed_dict(client, word="aple", frq=0.0)
+    await seed_dict(client, word="appel", frq=None)
+    words = [
+        d["word"]
+        for d in (await client.get("/api/dictionary/fuzzy", params={"q": "apol"})).json()
+    ]
+    assert "apple" in words
+    assert "aple" not in words and "appel" not in words
+
+
+async def test_warm_up_tolerates_missing_dict_table(monkeypatch):
+    """dict 表缺失（新克隆未导入词库）时启动不崩，仅降级词典接口"""
+    from sqlalchemy.exc import OperationalError
+
+    class BrokenSession:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def execute(self, *args, **kwargs):
+            raise OperationalError("SELECT 1", {}, Exception("no such table: dict"))
+
+    monkeypatch.setattr(main, "AsyncSessionLocal", lambda: BrokenSession())
+    main.DICT_CACHE.update({"stale": object()})
+    main.DICT_TABLE_READY = True
+    try:
+        await main.warm_up_cache()
+        assert main.DICT_TABLE_READY is False
+        assert main.DICT_CACHE == {}
+    finally:
+        main.DICT_TABLE_READY = True
+        main.DICT_CACHE.clear()
 
 
 async def test_dictionary_en_prefix(client):

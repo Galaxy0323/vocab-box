@@ -10,7 +10,7 @@
 [![CI](https://github.com/Galaxy0323/vocab-box/actions/workflows/ci.yml/badge.svg)](https://github.com/Galaxy0323/vocab-box/actions/workflows/ci.yml)
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
 
-[在线预览 · 项目展示页](https://word-notes-demo.app.workbuddy.host/?sharecode=LFQ2ACBFOR) · [GitHub 仓库](https://github.com/Galaxy0323/vocab-box)
+[项目展示页（GitHub Pages）](https://galaxy0323.github.io/vocab-box/) · [GitHub 仓库](https://github.com/Galaxy0323/vocab-box)
 
 ![Word Notes 首页实时查词联想](docs/screenshots/01-home-suggest.webp)
 
@@ -34,7 +34,7 @@ venv\Scripts\python.exe -m uvicorn main:app --host 0.0.0.0 --port 8000
 word_notes/
 ├── main.py              # 后端全部逻辑：路由、两级缓存、AI 服务层、ORM 模型
 ├── import_dict.py       # SQLite 词库 → MySQL 分批迁移
-├── tests/                # 20 个接口用例（aiosqlite 内存库，不依赖真实 MySQL）
+├── tests/                # 24 个接口用例（aiosqlite 内存库，不依赖真实 MySQL）
 ├── 前端/                 # 5 个页面 + 6 个 JS + 6 个 CSS，原生实现
 ├── requirements.txt      # 运行依赖（版本锁定）
 ├── requirements-dev.txt  # 运行依赖 + 测试与迁移依赖
@@ -84,7 +84,7 @@ flowchart TD
     EN2 --> EN3
 
     LANG -->|英文，回车| FZ["GET /api/dictionary/fuzzy"]
-    FZ --> FZ1["MySQL SOUNDEX 取 200 候选"]
+    FZ --> FZ1["SOUNDEX 函数索引取候选（frq>0）"]
     FZ1 --> FZ2["difflib 相似度排序"]
     FZ2 -->|有结果| FZ3["展示纠错候选"]
     FZ2 -->|无结果| AI["POST /api/dictionary/ai"]
@@ -104,7 +104,7 @@ flowchart TD
 三级降级的设计意图：
 
 1. **内存热词前缀**：启动时按词频把 3 万条高频词载入内存，覆盖日常输入的绝大多数前缀，避免每敲一个字母就查 340 万行。
-2. **SQL 回表 + 发音纠错**：内存不足 10 条时回表补齐；回车无结果时用 `SOUNDEX` 取候选，再用 `difflib` 按相似度排序。
+2. **SQL 回表 + 发音纠错**：内存不足 10 条时回表补齐；回车无结果时走 `LEFT(SOUNDEX(word), 4)` 函数索引取候选（排除 `frq` 为 0 或 NULL 的无效词频），再用 `difflib` 按相似度排序。
 3. **大模型语义兜底**：只有前两级都无结果才调用 DeepSeek，把最贵的一步放在链路末尾。
 
 单词详情页先请求 `/api/dictionary/exact` 精确匹配，未命中再转 `/api/dictionary/fuzzy`。
@@ -148,9 +148,9 @@ DEEPSEEK_MODEL=deepseek-chat
 | 键 | 必填 | 说明 | 来源 |
 | --- | --- | --- | --- |
 | `DATABASE_URL` | 是 | MySQL 异步连接串，无默认值，缺失时应用启动即失败 | `main.py:23-24` |
-| `DEEPSEEK_API_KEY` | 否 | 未配置时 AI 查词接口返回 501，前端回退本地词库 | `main.py:177`，`main.py:526` |
-| `DEEPSEEK_BASE_URL` | 否 | 默认 `https://api.deepseek.com` | `main.py:178` |
-| `DEEPSEEK_MODEL` | 否 | 默认 `deepseek-chat` | `main.py:179` |
+| `DEEPSEEK_API_KEY` | 否 | 未配置时 AI 查词接口返回 501，前端回退本地词库 | `main.py:207`，`main.py:577` |
+| `DEEPSEEK_BASE_URL` | 否 | 默认 `https://api.deepseek.com` | `main.py:208` |
+| `DEEPSEEK_MODEL` | 否 | 默认 `deepseek-chat` | `main.py:209` |
 
 密码含特殊字符时要做 URL 编码。`import_dict.py` 读同一个变量并把驱动前缀换成 `+pymysql`，因此只需维护一份连接串。
 
@@ -162,7 +162,14 @@ DEEPSEEK_MODEL=deepseek-chat
 venv\Scripts\python.exe import_dict.py
 ```
 
-脚本按每批读 20000 行、写 5000 行分块迁移，源库约 812 MiB、340 万行，全量导入耗时较长。`if_exists="append"` 不做幂等，重复执行会重复插入。
+脚本按每批读 20000 行、写 5000 行分块迁移，源库约 812 MiB、340 万行，全量导入耗时较长。脚本会先检查 `dict` 是否已有数据，有则跳过导入（避免重复追加）；需要重导时先执行 `TRUNCATE TABLE dict`。导入完成后脚本会补建 4 个索引（`frq`、`word` 前缀、`SOUNDEX` 函数索引、`translation` 的 ngram 全文索引），本机建索引约 5–6 分钟；已存在的索引会跳过。已有词库但缺少索引时，可手动执行：
+
+```sql
+ALTER TABLE dict ADD INDEX ix_dict_soundex_frq ((CAST(LEFT(SOUNDEX(word), 4) AS CHAR(4))), frq);
+ALTER TABLE dict ADD FULLTEXT INDEX ft_dict_translation (translation) WITH PARSER ngram;
+```
+
+缺少这两个索引时功能仍可用，但 fuzzy 要十几秒、中文回表要数秒。
 
 ### 4. 启动
 
@@ -172,7 +179,7 @@ Windows 下直接运行 `start.bat`，脚本会清理占用 8000 端口的旧进
 venv\Scripts\python.exe -m uvicorn main:app --host 0.0.0.0 --port 8000
 ```
 
-启动期依次执行建表、预热词典缓存、初始化 LLM 客户端（`main.py:246`）。随后访问：
+启动期依次执行建表、预热词典缓存、初始化 LLM 客户端（`main.py:276`）。`dict` 表缺失（尚未导入词库）时服务仍会启动，只是词典查询返回空列表，并在日志打印导入提示。随后访问：
 
 | 地址 | 用途 |
 | --- | --- |
@@ -190,7 +197,7 @@ venv\Scripts\python.exe -m uvicorn main:app --host 0.0.0.0 --port 8000
 | 同步迁移驱动 | PyMySQL 1.2.3，pandas 3.0.6 | `requirements.txt`，`requirements-dev.txt` |
 | 配置 | python-dotenv 1.2.4 | `requirements.txt` |
 | 智能查词 | openai 3.54.0，走 DeepSeek 兼容协议 | `requirements.txt` |
-| 文档 CDN 修复 | fastapi-cdn-host 0.10.0 | `requirements.txt`，`main.py:253-259` |
+| 文档 CDN 修复 | fastapi-cdn-host 0.10.0 | `requirements.txt`，`main.py:283-289` |
 | 前端 | 原生 HTML、CSS、JavaScript，5 个页面，零构建工具 | `前端/` |
 | 测试 | pytest 9.2.0，pytest-asyncio 1.5.0，httpx 0.28.1，aiosqlite 0.22.1 | `requirements-dev.txt` |
 
@@ -198,21 +205,21 @@ venv\Scripts\python.exe -m uvicorn main:app --host 0.0.0.0 --port 8000
 
 | 方法 | 路径 | 用途 | 来源 |
 | --- | --- | --- | --- |
-| GET | `/`、`/home`、`/vocab`、`/wash` | 页面路由 | `main.py:282-303` |
-| GET | `/favicon.ico` | 空响应，避免 404 噪声 | `main.py:306` |
-| POST | `/api/words` | 新增收藏，201 / 422 / 409 | `main.py:324` |
-| GET | `/api/words` | 收藏列表，缓存优先 | `main.py:345` |
-| GET | `/api/words/check` | 检查是否已收藏 | `main.py:364` |
-| DELETE | `/api/words/{word_id}` | 删除单个 | `main.py:381` |
-| DELETE | `/api/words` | 批量删除，body 传 ids | `main.py:394` |
-| GET | `/api/dictionary/en` | 英文前缀查词 | `main.py:408` |
-| GET | `/api/dictionary/zh` | 中文释义查词 | `main.py:440` |
-| GET | `/api/dictionary/exact` | 精确查词 | `main.py:478` |
-| GET | `/api/dictionary/fuzzy` | 拼写纠错 | `main.py:493` |
-| POST | `/api/dictionary/ai` | AI 智能查词，200 / 501 / 502 | `main.py:518` |
-| POST | `/api/tools/clean-text` | 文本提取去重 | `main.py:620` |
+| GET | `/`、`/home`、`/vocab`、`/wash` | 页面路由 | `main.py:312-334` |
+| GET | `/favicon.ico` | 空响应，避免 404 噪声 | `main.py:336` |
+| POST | `/api/words` | 新增收藏，201 / 422 / 409 | `main.py:354` |
+| GET | `/api/words` | 收藏列表，缓存优先 | `main.py:375` |
+| GET | `/api/words/check` | 检查是否已收藏 | `main.py:394` |
+| DELETE | `/api/words/{word_id}` | 删除单个 | `main.py:412` |
+| DELETE | `/api/words` | 批量删除，body 传 ids | `main.py:425` |
+| GET | `/api/dictionary/en` | 英文前缀查词 | `main.py:439` |
+| GET | `/api/dictionary/zh` | 中文释义查词 | `main.py:473` |
+| GET | `/api/dictionary/exact` | 精确查词 | `main.py:522` |
+| GET | `/api/dictionary/fuzzy` | 拼写纠错 | `main.py:539` |
+| POST | `/api/dictionary/ai` | AI 智能查词，200 / 501 / 502 | `main.py:577` |
+| POST | `/api/tools/clean-text` | 文本提取去重 | `main.py:679` |
 
-合计 11 个业务接口，另有 4 个页面路由、1 个 favicon 探测与 1 个 `/static` 挂载（`main.py:279`）。
+合计 11 个业务接口，另有 4 个页面路由、1 个 favicon 探测与 1 个 `/static` 挂载（`main.py:309`）。
 
 ## 测试
 
@@ -220,7 +227,7 @@ venv\Scripts\python.exe -m uvicorn main:app --host 0.0.0.0 --port 8000
 venv\Scripts\python.exe -m pytest -q
 ```
 
-共 20 个接口用例，本机约 2 秒跑完。测试用 `aiosqlite` 内存库替换 MySQL，通过 `app.dependency_overrides[get_database]` 覆盖会话工厂；`ASGITransport` 直接挂载 app，不触发 lifespan，因此不访问真实数据库、不执行缓存预热。每个用例独立建库，并清空 `DICT_CACHE`、`_words_cache` 与版本号，同时用 `monkeypatch` 隔离 LLM 客户端状态（`tests/test_api.py`，`pytest.ini`）。
+共 24 个接口用例，本机约 5 秒跑完。测试用 `aiosqlite` 内存库替换 MySQL，通过 `app.dependency_overrides[get_database]` 覆盖会话工厂；`ASGITransport` 直接挂载 app，不触发 lifespan，因此不访问真实数据库、不执行缓存预热。每个用例独立建库，并清空 `DICT_CACHE`、`_words_cache` 与版本号，同时用 `monkeypatch` 隔离 LLM 客户端状态（`tests/test_api.py`，`pytest.ini`）。新增覆盖：`Apple`/`apple` 大小写不一致的收藏检查、`frq=0`/NULL 不参与纠错候选、`dict` 表缺失时预热不抛异常。
 
 SQLite 没有内置 `soundex`，测试库注册了一份与 MySQL 规则对齐的 Python 实现，使 fuzzy 正常路径可被真实覆盖，并新增 `apol` 到 `apple` 的纠错用例（`tests/test_api.py:17-19`，`tests/test_api.py:44-45`）。
 
@@ -236,7 +243,7 @@ SQLite 没有内置 `soundex`，测试库注册了一份与 MySQL 规则对齐�
 
 5. **大模型服务层解耦与防御性解析**。把 SDK 的认证、限流、超时、接口、兜底五类异常统一收敛为自定义异常，再映射成 HTTP 502；即使指定了 `response_format=json_object`，返回仍做标准 JSON、顶层数组、正则提取三级解析，并对数组元素做类型守卫。`count` 参数用 `Field(ge=1, le=20)` 约束，越界返回 422。
 
-6. **零外部依赖的接口测试**。20 个用例用内存库加依赖覆盖做到不碰真实 MySQL、不触发 lifespan，覆盖写入校验、唯一约束冲突、缓存失效、批量删除、词典主力接口与 AI 未配置降级。主动补齐了 SQLite 与 MySQL 的 soundex 方言差异，让 fuzzy 正常路径真正被覆盖，而不是被短输入短路绕开。
+6. **零外部依赖的接口测试**。24 个用例用内存库加依赖覆盖做到不碰真实 MySQL、不触发 lifespan，覆盖写入校验、唯一约束冲突、缓存失效、批量删除、词典主力接口与 AI 未配置降级。主动补齐了 SQLite 与 MySQL 的 soundex 方言差异，让 fuzzy 正常路径真正被覆盖，而不是被短输入短路绕开。
 
 7. **按故障模式反推前端防御**。150ms 防抖配合 `AbortController` 取消在途请求，解决慢响应覆盖新结果的竞态；所有插入 `innerHTML` 的数据经过转义；长按 500ms 进入管理模式并用标记吞掉随后的 click；清洗页用 sessionStorage 做状态恢复，容量超限有两档降级；重复收藏改判 `err.status === 409`，不再依赖后端文案。
 
@@ -279,13 +286,15 @@ SQLite 没有内置 `soundex`，测试库注册了一份与 MySQL 规则对齐�
 | `definition` 为空 | 3,225,488，约 94.8% | 同上 |
 | 源词库体积 | 811.9 MiB | 文件属性 |
 | 预热缓存上限 | 30,000 条 | `main.py:94` |
-| 联想结果上限 | 10 条，不足 10 条才回表补齐 | `main.py:417-437` |
-| soundex 候选与返回 | 取 200 条候选，相似度排序后取前 10 | `main.py:502-515` |
+| 联想结果上限 | 10 条，不足 10 条才回表补齐 | `main.py:439-470` |
+| soundex 候选与返回 | 取 200 条候选，相似度排序后取前 10 | `main.py:539-575` |
+| fuzzy 查询耗时（本机） | 约 0.01–0.05 秒（命中函数索引，13 条候选） | `EXPLAIN` + 计时 |
+| 中文查词耗时（本机） | 2 字以上约 0.1 秒（ngram 全文索引）；单字约 4–5 秒（回退 LIKE） | 同上 |
 | 业务接口 | 11 个，另 4 页面路由、1 favicon、1 静态挂载 | `main.py` 路由定义 |
 | 前端文件 | 5 个 HTML、6 个 JS、6 个 CSS、4 张图片 | `前端/` |
-| 接口测试用例 | 20 个全部通过，本机约 2 秒 | `pytest -q` |
+| 接口测试用例 | 24 个全部通过，本机约 5 秒 | `pytest -q` |
 | 连接池 | `pool_size=10`，`max_overflow=20` | `main.py:24` |
-| LLM 调用参数 | 超时 15 秒，`temperature=0.3`，`max_tokens=500` | `main.py:202`，`main.py:210-211` |
+| LLM 调用参数 | 超时 15 秒，`temperature=0.3`，`max_tokens=500` | `main.py:232`，`main.py:240-241` |
 | 前端防抖与长按 | 150ms 防抖，500ms 长按 | `home.js:3`，`vocab.js:47` |
 | 迁移分批 | 每批读 20000 行、写 5000 行 | `import_dict.py:7`，`import_dict.py:31` |
 | 服务端口 | 8000 | `start.bat:11` |
@@ -294,20 +303,21 @@ SQLite 没有内置 `soundex`，测试库注册了一份与 MySQL 规则对齐�
 
 | 限制 | 说明与来源 |
 | --- | --- |
-| 缓存为进程内全局 | 多 worker 部署时各进程缓存独立，写操作只失效所在进程，版本号方案仅保证单进程内一致（`main.py:99-102`） |
-| 词典缓存启动一次性加载 | 运行期不更新，词库变更后需重启（`main.py:140`） |
-| 无数据库迁移工具 | 启动靠 `create_all` 建表，且只建 `Base.metadata` 的 `word` 表，`dict` 表必须先跑迁移脚本（`main.py:172`） |
+| 缓存为进程内全局 | 多 worker 部署时各进程缓存独立，写操作只失效所在进程，版本号方案仅保证单进程内一致（`main.py:96-100`） |
+| 词典缓存启动一次性加载 | 运行期不更新，词库变更后需重启（`main.py:156`） |
+| 无数据库迁移工具 | 启动靠 `create_all` 建表，且只建 `Base.metadata` 的 `word` 表，`dict` 表必须先跑迁移脚本（`main.py:200`） |
 | 无用户鉴权 | 定位为单用户工具，未做账号体系 |
-| CORS 仅放行一个来源 | `http://127.0.0.1:5500`，页面实际由 8000 同源托管，该配置对主路径不生效（`main.py:263`） |
-| 中文查词索引代价 | `translation.contains` 生成前置通配 `LIKE '%q%'`，索引失效，数据量大时走全表扫描（`main.py:456`） |
-| 纠错在 Python 层同步计算 | soundex 候选的 `SequenceMatcher` 相似度排序占用事件循环（`main.py:511`） |
-| fuzzy 依赖 MySQL 方言 | 测试库需注册自定义 soundex 才能覆盖正常路径（`main.py:504`，`tests/test_api.py:17`） |
-| 词库数据不入库 | `data/` 被忽略，clone 后需自备 `stardict.db`，否则启动预热阶段查 `dict` 表失败 |
+| CORS 仅放行一个来源 | `http://127.0.0.1:5500`，页面实际由 8000 同源托管，该配置对主路径不生效（`main.py:293`） |
+| 中文单字查询仍走 LIKE | 2 字以上走 ngram 全文索引（`main.py:492`）；单字和 SQLite 测试库回退 `LIKE '%q%'`，本机单字约 4–5 秒 |
+| 全文索引分词粒度 | InnoDB `ngram_token_size=2`，1 个汉字无法命中全文索引，因此保留单字 LIKE 兜底 |
+| 纠错在 Python 层同步计算 | soundex 候选的 `SequenceMatcher` 相似度排序占用事件循环（`main.py:572`） |
+| fuzzy 依赖 MySQL 方言 | 生产 MySQL 走 `LEFT(SOUNDEX(word),4)` 函数索引；测试库需注册自定义 soundex（`main.py:539-575`，`tests/test_api.py:17`） |
+| 词库数据不入库 | `data/` 被忽略，clone 后需自备 `stardict.db`；未导入时服务可启动，但词典接口返回空（`main.py:156-187`） |
 | 脚本与依赖的平台约束 | `start.bat` 仅适用于 Windows 且依赖项目内 `venv` 路径；仅装 `requirements.txt` 无法运行测试与迁移脚本 |
 
 ## 个人贡献
 
-本项目的需求定义、架构分层、数据库模型、11 个业务接口、缓存策略、三级查词降级链、大模型服务层、5 个前端页面与交互逻辑、迁移脚本、启动脚本以及 20 个接口测试用例，全部由本人独立设计与实现。上面「技术难点与解决过程」五节记录的排查、方案取舍与验证，也由本人完成。
+本项目的需求定义、架构分层、数据库模型、11 个业务接口、缓存策略、三级查词降级链、大模型服务层、5 个前端页面与交互逻辑、迁移脚本、启动脚本以及 24 个接口测试用例，全部由本人独立设计与实现。上面「技术难点与解决过程」五节记录的排查、方案取舍与验证，也由本人完成。
 
 需要与外部资料区分开的边界如下。以下属于公开依赖、第三方数据源或通用技术资料，不属于本人产出的代码，也不是由他人代写的实现：
 
@@ -323,4 +333,4 @@ SQLite 没有内置 `soundex`，测试库注册了一份与 MySQL 规则对齐�
 
 ## 后续可改进方向
 
-从上述限制自然延伸出三件事：用 Redis 或缓存版本号服务替换进程内全局缓存，支撑多 worker；用 Alembic 管理表结构并把回表查询改造成全文索引，消除前置通配扫描；按 `routers / services / models` 拆分单文件后端，并按需补上用户鉴权。这三项目前只做方案层面的设计，未进入代码。
+从上述限制自然延伸出四件事：用 Redis 或缓存版本号服务替换进程内全局缓存，支撑多 worker；用 Alembic 管理表结构；把单字中文查询也纳入索引方案（当前回退 LIKE）；按 `routers / services / models` 拆分单文件后端，并按需补上用户鉴权。这些目前只做方案层面的设计，未进入代码。
