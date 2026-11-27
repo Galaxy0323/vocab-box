@@ -35,7 +35,7 @@ word_notes/
 ├── main.py              # 后端全部逻辑：路由、两级缓存、AI 服务层、ORM 模型
 ├── import_dict.py       # SQLite 词库 → MySQL 分批迁移
 ├── tests/                # 24 个接口用例（aiosqlite 内存库，不依赖真实 MySQL）
-├── 前端/                 # 5 个页面 + 6 个 JS + 6 个 CSS，原生实现
+├── frontend/             # 5 个页面 + 6 个 JS + 6 个 CSS，原生实现
 ├── requirements.txt      # 运行依赖（版本锁定）
 ├── requirements-dev.txt  # 运行依赖 + 测试与迁移依赖
 ├── start.bat             # Windows 一键启动（清端口、轮询就绪、开浏览器）
@@ -198,7 +198,7 @@ venv\Scripts\python.exe -m uvicorn main:app --host 0.0.0.0 --port 8000
 | 配置 | python-dotenv 1.2.4 | `requirements.txt` |
 | 智能查词 | openai 3.54.0，走 DeepSeek 兼容协议 | `requirements.txt` |
 | 文档 CDN 修复 | fastapi-cdn-host 0.10.0 | `requirements.txt`，`main.py:283-289` |
-| 前端 | 原生 HTML、CSS、JavaScript，5 个页面，零构建工具 | `前端/` |
+| 前端 | 原生 HTML、CSS、JavaScript，5 个页面，零构建工具 | `frontend/` |
 | 测试 | pytest 9.2.0，pytest-asyncio 1.5.0，httpx 0.28.1，aiosqlite 0.22.1 | `requirements-dev.txt` |
 
 ## 接口清单
@@ -291,7 +291,7 @@ SQLite 没有内置 `soundex`，测试库注册了一份与 MySQL 规则对齐�
 | fuzzy 查询耗时（本机） | 约 0.01–0.05 秒（命中函数索引，13 条候选） | `EXPLAIN` + 计时 |
 | 中文查词耗时（本机） | 2 字以上约 0.1 秒（ngram 全文索引）；单字约 4–5 秒（回退 LIKE） | 同上 |
 | 业务接口 | 11 个，另 4 页面路由、1 favicon、1 静态挂载 | `main.py` 路由定义 |
-| 前端文件 | 5 个 HTML、6 个 JS、6 个 CSS、4 张图片 | `前端/` |
+| 前端文件 | 5 个 HTML、6 个 JS、6 个 CSS、4 张图片 | `frontend/` |
 | 接口测试用例 | 24 个全部通过，本机约 5 秒 | `pytest -q` |
 | 连接池 | `pool_size=10`，`max_overflow=20` | `main.py:24` |
 | LLM 调用参数 | 超时 15 秒，`temperature=0.3`，`max_tokens=500` | `main.py:232`，`main.py:240-241` |

@@ -306,7 +306,7 @@ async def no_cache_static(request, call_next):
     return response
 
 # 挂载前端静态文件目录
-FRONTEND_DIR = os.path.join(os.path.dirname(__file__), "前端")
+FRONTEND_DIR = os.path.join(os.path.dirname(__file__), "frontend")
 app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
 
 
