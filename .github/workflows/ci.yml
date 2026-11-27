@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: pytest on Python 3.13
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+
+      # main.py 在模块导入阶段就执行 create_async_engine(os.getenv("DATABASE_URL"))。
+      # 测试用 dependency_overrides 换成 aiosqlite 内存库，不会真的连 MySQL，
+      # 但导入阶段仍需要一个格式合法的 URL，所以这里注入占位地址。
+      # DEEPSEEK_API_KEY 留空，对应「AI 未配置返回 501」这条用例。
+      - name: Run interface tests
+        env:
+          DATABASE_URL: mysql+aiomysql://ci:ci@127.0.0.1:3306/ci
+          DEEPSEEK_API_KEY: ""
+        run: python -m pytest -q

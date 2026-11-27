@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Word Notes · 智能英文单词本</title>
+<meta name="description" content="基于 FastAPI 的智能英文单词本，340 万词库、三级降级查词、20 个接口测试。">
+<style>
+  :root{
+    --bg:#0b0d14; --card:#151925; --line:#252b3b;
+    --txt:#eef1f8; --sub:#a9b4c8; --accent:#78cdff; --accent2:#a8b6ff;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--txt);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;
+    line-height:1.7; -webkit-font-smoothing:antialiased;
+  }
+  .stars{position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.5}
+  .wrap{position:relative;z-index:1;max-width:1080px;margin:0 auto;padding:0 24px 90px}
+  header{padding:88px 0 40px;text-align:center}
+  h1{font-size:clamp(38px,6vw,64px);margin:0 0 12px;letter-spacing:-1px}
+  .tag{color:var(--sub);font-size:clamp(16px,2.4vw,20px);margin:0 0 26px}
+  .badges{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-bottom:30px}
+  .badges img{height:22px}
+  .cta{display:inline-flex;gap:12px;flex-wrap:wrap;justify-content:center}
+  .btn{
+    display:inline-block;padding:11px 22px;border-radius:9px;text-decoration:none;
+    font-weight:600;font-size:15px;transition:transform .15s,opacity .15s;
+  }
+  .btn:hover{transform:translateY(-2px);opacity:.9}
+  .btn-p{background:var(--accent);color:#08121c}
+  .btn-s{border:1px solid var(--line);color:var(--txt);background:#141926}
+  h2{font-size:26px;margin:0 0 8px;letter-spacing:.3px}
+  section{margin-top:64px}
+  .lead{color:var(--sub);margin:0 0 22px;font-size:15px}
+  .hero-shot{
+    width:100%;border:1px solid var(--line);border-radius:14px;display:block;
+    box-shadow:0 24px 60px rgba(0,0,0,.45);
+  }
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:26px}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px 14px;text-align:center}
+  .stat b{display:block;font-size:28px;color:var(--accent);line-height:1.2}
+  .stat span{font-size:13px;color:var(--sub)}
+  .grid2{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+  .grid2 img{width:100%;border:1px solid var(--line);border-radius:10px;display:block}
+  .cap{color:var(--sub);font-size:13px;margin:8px 0 0;text-align:center}
+  .flow{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:22px}
+  .step{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px}
+  .step em{font-style:normal;color:var(--accent2);font-size:12px;letter-spacing:1px}
+  .step h3{margin:8px 0 8px;font-size:17px}
+  .step p{margin:0;color:var(--sub);font-size:14px}
+  pre{
+    background:#0e1220;border:1px solid var(--line);border-radius:12px;padding:20px;
+    overflow-x:auto;color:#cfe0f5;font-size:13.5px;line-height:1.9;margin:0;
+  }
+  .note{
+    background:#151a26;border-left:3px solid var(--accent);border-radius:0 10px 10px 0;
+    padding:16px 20px;color:var(--sub);font-size:14px;margin-top:26px;
+  }
+  footer{margin-top:76px;padding-top:26px;border-top:1px solid var(--line);color:var(--sub);font-size:13px;text-align:center}
+  footer a{color:var(--accent);text-decoration:none}
+  @media(max-width:720px){
+    .stats,.flow,.grid2{grid-template-columns:1fr 1fr}
+    header{padding-top:56px}
+  }
+</style>
+</head>
+<body>
+<div class="stars" id="stars"></div>
+<div class="wrap">
+
+<header>
+  <h1>Word Notes</h1>
+  <p class="tag">340 万词库 · 三级降级查词 · 把只记得大概变成查得到、存得下</p>
+  <div class="badges">
+    <img alt="Python 3.13" src="https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white">
+    <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-0.142.2-009688?logo=fastapi&logoColor=white">
+    <img alt="SQLAlchemy" src="https://img.shields.io/badge/SQLAlchemy-2.1.1-D71F00">
+    <img alt="MySQL" src="https://img.shields.io/badge/MySQL-8.0-4479A1?logo=mysql&logoColor=white">
+    <img alt="pytest" src="https://img.shields.io/badge/pytest-20%20passed-0A9EDC?logo=pytest&logoColor=white">
+    <img alt="MIT" src="https://img.shields.io/badge/License-MIT-yellow.svg">
+  </div>
+  <div class="cta">
+    <a class="btn btn-p" href="https://github.com/Galaxy0323/vocab-box">查看源码与完整文档</a>
+    <a class="btn btn-s" href="https://github.com/Galaxy0323/vocab-box#readme">README</a>
+  </div>
+</header>
+
+<section>
+  <h2>实时查词</h2>
+  <p class="lead">输入过程即返回候选，热词命中内存缓存，冷门词回表补齐，拼错或只记得中文时逐级降级。</p>
+  <img class="hero-shot" alt="首页英文前缀联想，输入 app 返回 10 条候选" src="screenshots/01-home-suggest.webp">
+  <div class="stats">
+    <div class="stat"><b>340 万</b><span>词库词条</span></div>
+    <div class="stat"><b>3 万</b><span>热词内存缓存</span></div>
+    <div class="stat"><b>20</b><span>接口测试用例</span></div>
+    <div class="stat"><b>11</b><span>业务接口</span></div>
+  </div>
+</section>
+
+<section>
+  <h2>功能演示</h2>
+  <p class="lead">五个界面的轮播，全部取自本地服务真实运行状态。</p>
+  <img class="hero-shot" alt="五个功能界面轮播演示" src="screenshots/word-notes-demo.gif">
+</section>
+
+<section>
+  <h2>界面一览</h2>
+  <div class="grid2">
+    <div><img alt="中文释义查词" src="screenshots/02-home-chinese.webp"><p class="cap">中文释义查词</p></div>
+    <div><img alt="单词本" src="screenshots/03-vocab.webp"><p class="cap">单词本与批量管理</p></div>
+    <div><img alt="单词详情" src="screenshots/04-detail.webp"><p class="cap">单词详情与音标释义</p></div>
+    <div><img alt="文本清洗" src="screenshots/05-wash.webp"><p class="cap">长文本提词去重</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>三级查词链路</h2>
+  <p class="lead">越靠后的能力越贵，因此放在最后一级兜底。</p>
+  <div class="flow">
+    <div class="step"><em>LEVEL 1</em><h3>内存热词前缀</h3><p>启动按词频预热 3 万条，输入过程直接扫内存，避免每敲一个字母查 340 万行。</p></div>
+    <div class="step"><em>LEVEL 2</em><h3>回表与发音纠错</h3><p>内存不足 10 条回 MySQL 补齐，回车无结果时用 SOUNDEX 取候选再按相似度排序。</p></div>
+    <div class="step"><em>LEVEL 3</em><h3>大模型语义兜底</h3><p>前两级都无结果才调 DeepSeek，返回候选后由本地词库批量补全音标与释义。</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>本地运行</h2>
+  <p class="lead">Windows 下可直接运行 start.bat，手动启动执行下面三步。</p>
+  <pre>python -m venv venv
+venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+venv\Scripts\python.exe -m uvicorn main:app --host 0.0.0.0 --port 8000</pre>
+  <div class="note">
+    本页为项目展示，用于呈现界面与设计。应用本体是单用户本地工具，运行需要自备 MySQL 词库并在 .env 配置 DATABASE_URL，本页不提供在线查词。完整环境与导入步骤见仓库 README。
+  </div>
+</section>
+
+<footer>
+  <p>Word Notes · MIT License · <a href="https://github.com/Galaxy0323/vocab-box">Galaxy0323/vocab-box</a></p>
+</footer>
+
+</div>
+<script>
+  // 确定性星点背景，保持与应用一致的深色星空观感
+  (function(){
+    const c=document.createElement('canvas'); c.id='starCanvas';
+    c.style.cssText='width:100%;height:100%;display:block';
+    document.getElementById('stars').appendChild(c);
+    function draw(){
+      const dpr=window.devicePixelRatio||1;
+      c.width=innerWidth*dpr; c.height=innerHeight*dpr;
+      const x=c.getContext('2d'); x.scale(dpr,dpr);
+      let s=20261127;
+      const rnd=()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;};
+      for(let i=0;i<260;i++){
+        const px=rnd()*innerWidth, py=rnd()*innerHeight, r=rnd()<.85?1:1.8;
+        const g=Math.floor(120+rnd()*110);
+        x.fillStyle='rgba('+g+','+g+','+Math.min(255,g+14)+','+(0.3+rnd()*0.5)+')';
+        x.beginPath(); x.arc(px,py,r,0,7); x.fill();
+      }
+    }
+    draw(); addEventListener('resize',draw);
+  })();
+</script>
+</body>
+</html>
